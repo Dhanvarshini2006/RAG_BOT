@@ -1,0 +1,6 @@
+Department,Employee_ID,Name,Role,Salary_USD,Performance_Rating,Projects_Completed
+Engineering,EMP001,Alice Smith,Senior Architect,145000,4.9,12
+Data Science,EMP002,Bob Jones,ML Engineer,135000,4.8,9
+Research,EMP003,Carol White,Lead Scientist,160000,5.0,15
+Product,EMP004,David Brown,Product Manager,125000,4.6,7
+Engineering,EMP005,Eva Davis,Backend Developer,115000,4.7,11

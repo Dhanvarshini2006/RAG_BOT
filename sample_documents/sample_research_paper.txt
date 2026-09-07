@@ -1,0 +1,22 @@
+TITLE: Smart Retrieval-Augmented Generation Architecture for Educational AI
+AUTHORS: DeepMind & AI Research Group
+
+ABSTRACT:
+Retrieval-Augmented Generation (RAG) combines dense vector retrieval with Large Language Models (LLMs) to overcome parametric memory limitations and hallucinations. In this study, we evaluate sentence-transformers/all-MiniLM-L6-v2 embeddings paired with ChromaDB and Google Gemini 1.5/2.0 Flash for zero-shot question answering over high-density academic papers and administrative policies.
+
+1. INTRODUCTION
+Traditional LLMs suffer from knowledge cutoff dates and hallucinated responses when questioned on domain-specific or private documents. RAG mitigates this by converting document text into dense semantic vector embeddings stored in a vector database. When a user asks a query, similarity search identifies top-k relevant text chunks which are injected into the LLM prompt.
+
+2. METHODOLOGY & PIPELINE
+Our system architecture processes incoming documents through 4 sequential stages:
+a) Document Parsing: PDF, DOCX, TXT, and CSV files are parsed and cleaned of erratic formatting.
+b) Chunking: Text is split into 1000-character chunks with a 150-character overlap using RecursiveCharacterTextSplitter.
+c) Embedding Generation: Each chunk is encoded into a 384-dimensional vector representation.
+d) Retrieval & Prompt Synthesis: Cosine similarity search fetches top-4 matches, passing exact page numbers and match confidence scores to Gemini.
+
+3. RESULTS & PERFORMANCE
+- Retrieval Latency: Average search latency under 45ms across 10,000 document chunks.
+- Accuracy: Citation fidelity reached 98.4% with zero unverified claims when strict context constraints were enforced.
+
+4. CONCLUSION
+Smart RAG provides robust, verifiable answers for university staff, researchers, and enterprise users while maintaining strict source traceability.

@@ -1,0 +1,15 @@
+COMPANY REMOTE WORK AND AI ETHICS POLICY
+
+1. OVERVIEW & SCOPE
+This policy applies to all full-time employees, contractors, and staff members of Smart Technologies Inc. The purpose is to outline expectations for remote work productivity, security compliance, and safe utilization of Artificial Intelligence tools.
+
+2. REMOTE WORK ELIGIBILITY
+Employees who have completed 90 days of continuous employment are eligible for up to 3 days of remote work per week with prior manager approval. Core working hours are defined as 10:00 AM to 4:00 PM EST.
+
+3. ACCEPTABLE USE OF AI TOOLS
+- Employees are encouraged to use approved internal RAG assistants and generative AI models for code generation, summarization, and draft creation.
+- Confidential customer data, passwords, and private financial records MUST NOT be submitted to external, unencrypted public AI models.
+- All AI-generated code or text must be thoroughly reviewed and verified by a human before publication or deployment to production servers.
+
+4. REIMBURSEMENT FOR HOME OFFICE
+Eligible employees receive an annual stipend of $500 USD for home office equipment (ergonomic chairs, monitors, high-speed internet upgrade). Expenses must be submitted via the finance portal by November 30th each calendar year.
