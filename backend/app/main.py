@@ -46,10 +46,16 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# Configure CORS
+# Configure CORS (supports comma-separated CORS_ORIGINS for Vercel production domains)
+_cors_origins = [
+    origin.strip()
+    for origin in (settings.CORS_ORIGINS or "*").split(",")
+    if origin.strip()
+] or ["*"]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=_cors_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

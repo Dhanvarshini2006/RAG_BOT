@@ -1,6 +1,11 @@
 import axios from 'axios';
 
-const API_BASE_URL = '/api/v1';
+const rawBase = import.meta.env.VITE_API_BASE_URL?.trim().replace(/\/+$/, '');
+const API_BASE_URL = rawBase
+  ? rawBase.endsWith('/api/v1')
+    ? rawBase
+    : `${rawBase}/api/v1`
+  : '/api/v1';
 
 export const api = axios.create({
   baseURL: API_BASE_URL,
@@ -10,15 +15,18 @@ export const api = axios.create({
 });
 
 // Interceptor to attach JWT bearer token automatically
-api.interceptors.request.use((config) => {
-  const token = localStorage.getItem('token');
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`;
+api.interceptors.request.use(
+  (config) => {
+    const token = localStorage.getItem('token');
+    if (token) {
+      config.headers.Authorization = `Bearer ${token}`;
+    }
+    return config;
+  },
+  (error) => {
+    return Promise.reject(error);
   }
-  return config;
-}, (error) => {
-  return Promise.reject(error);
-});
+);
 
 api.interceptors.response.use(
   (response) => response,

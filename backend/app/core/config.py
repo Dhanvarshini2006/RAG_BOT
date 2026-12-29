@@ -41,6 +41,7 @@ class Settings(BaseSettings):
     DEFAULT_CHUNK_SIZE: int = 1000
     DEFAULT_CHUNK_OVERLAP: int = 150
     MAX_RETRIES: int = 0
+    CORS_ORIGINS: str = os.getenv("CORS_ORIGINS", "*")
 
     model_config = SettingsConfigDict(
         env_file=[str(Path(__file__).resolve().parent.parent.parent / ".env"), ".env"],

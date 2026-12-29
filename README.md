@@ -85,6 +85,22 @@ Access the application at `http://localhost:3000`.
 
 ---
 
+## Vercel Deployment ▲
+
+The React + Vite frontend is optimized for **Vercel** with route-level code splitting, vendor chunking, immutable asset caching, security headers, and SPA history rewrites configured in [`vercel.json`](vercel.json) and [`frontend/vercel.json`](frontend/vercel.json).
+
+> **Note on Backend Hosting:** The FastAPI backend uses SQLite, local disk uploads, `sentence-transformers`, FAISS, and ChromaDB, which require persistent storage and exceed Vercel's 250 MB serverless limit. Host `backend/` on a container/Python host (such as Render, Railway, Fly.io, or Cloud Run) and connect it to your Vercel frontend.
+
+1. Deploy `backend/` using [`backend/Dockerfile`](backend/Dockerfile) and set `CORS_ORIGINS` to your Vercel domain (e.g. `https://your-app.vercel.app`).
+2. Import this GitHub repository in **Vercel** (either from repo root using `vercel.json`, or by setting **Root Directory** to `frontend`).
+3. Add the Vercel Environment Variable:
+   ```env
+   VITE_API_BASE_URL=https://your-hosted-backend-url.com
+   ```
+4. Deploy — Vercel builds `frontend/dist` and serves all client-side routes cleanly.
+
+---
+
 ## Project Structure 📂
 
 ```
