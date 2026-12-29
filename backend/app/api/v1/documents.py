@@ -101,8 +101,9 @@ def reindex_documents(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-    """Re-indexes all existing documents in database into the vector store."""
-    result = vectorstore_service.reindex_all_documents(db)
+    """Re-indexes documents in the database into the vector store (scoped to current user unless admin)."""
+    scope_user_id = None if current_user.role == "admin" else current_user.id
+    result = vectorstore_service.reindex_all_documents(db, user_id=scope_user_id)
     return result
 
 @router.get("", response_model=List[DocumentResponse])

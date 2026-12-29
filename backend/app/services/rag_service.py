@@ -1,6 +1,7 @@
 import os
 import json
 import time
+import httpx
 from typing import List, Dict, Any, Tuple, Optional
 from app.core.config import settings
 from app.services.vectorstore_service import vectorstore_service
@@ -40,11 +41,45 @@ class GeminiDirectLLM:
 
     def invoke(self, prompt: Any):
         prompt_text = prompt if isinstance(prompt, str) else str(prompt)
-        response = self.model.generate_content(prompt_text, generation_config=self.generation_config)
+        response = self.model.generate_content(
+            prompt_text,
+            generation_config=self.generation_config,
+            request_options={"timeout": 25},
+        )
         class Result:
             def __init__(self, text):
                 self.content = text
         return Result(response.text if hasattr(response, 'text') else str(response))
+
+
+class OllamaDirectLLM:
+    """Direct Ollama HTTP wrapper compatible with LangChain's invoke interface."""
+    def __init__(self, base_url: str, model_name: str, temperature: float = 0.2):
+        self.base_url = base_url.rstrip("/")
+        self.model_name = model_name
+        self.temperature = temperature
+
+    def invoke(self, prompt: Any):
+        prompt_text = prompt if isinstance(prompt, str) else str(prompt)
+        resp = httpx.post(
+            f"{self.base_url}/api/chat",
+            json={
+                "model": self.model_name,
+                "messages": [{"role": "user", "content": prompt_text}],
+                "stream": False,
+                "options": {"temperature": self.temperature},
+            },
+            timeout=60.0,
+        )
+        resp.raise_for_status()
+        data = resp.json()
+        text = data.get("message", {}).get("content", "") or data.get("response", "")
+
+        class Result:
+            def __init__(self, content):
+                self.content = content
+
+        return Result(text)
 
 
 class RAGService:
@@ -52,7 +87,7 @@ class RAGService:
         pass
 
     def get_llm(self, provider: str = None):
-        provider = provider or settings.LLM_PROVIDER
+        provider = (provider or settings.LLM_PROVIDER or "gemini").lower()
         
         is_placeholder = lambda key: not key or "your-" in key.lower() or "placeholder" in key.lower()
 
@@ -94,6 +129,13 @@ class RAGService:
                     print(f"Failed to initialize ChatOpenAI: {e}")
                     return None
             return None
+
+        elif provider == "ollama":
+            return OllamaDirectLLM(
+                base_url=settings.OLLAMA_BASE_URL,
+                model_name=settings.OLLAMA_MODEL,
+                temperature=0.2,
+            )
 
         else:
             return None

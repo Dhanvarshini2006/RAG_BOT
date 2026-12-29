@@ -10,6 +10,7 @@ class SystemSettings(BaseModel):
     ollama_base_url: str = "http://localhost:11434"
     chunk_size: int = 1000
     chunk_overlap: int = 150
+    vectorstore_type: str = "faiss"
 
 
 class SystemSettingsUpdate(BaseModel):
@@ -20,3 +21,4 @@ class SystemSettingsUpdate(BaseModel):
     ollama_base_url: Optional[str] = None
     chunk_size: Optional[int] = None
     chunk_overlap: Optional[int] = None
+    vectorstore_type: Optional[str] = None

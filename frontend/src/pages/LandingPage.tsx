@@ -1,11 +1,16 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { Bot, FileText, Cpu, Zap, Shield, Sparkles, ArrowRight, CheckCircle2 } from 'lucide-react';
+import { FileText, Cpu, Zap, Sparkles, ArrowRight, CheckCircle2 } from 'lucide-react';
 import { motion } from 'framer-motion';
+import { Navbar } from '../components/Navbar';
+import { useAuth } from '../context/AuthContext';
 
 export const LandingPage: React.FC = () => {
+  const { user } = useAuth();
+
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 overflow-hidden relative">
+      <Navbar />
       {/* Dynamic Background Gradients */}
       <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[1000px] h-[500px] bg-gradient-to-tr from-brand-600/30 via-purple-600/20 to-pink-500/10 blur-[140px] pointer-events-none rounded-full" />
       <div className="absolute bottom-0 right-0 w-[600px] h-[400px] bg-cyan-500/10 blur-[120px] pointer-events-none rounded-full" />
@@ -50,17 +55,17 @@ export const LandingPage: React.FC = () => {
           className="mt-10 flex flex-wrap items-center justify-center gap-4"
         >
           <Link
-            to="/signup"
+            to={user ? '/dashboard' : '/signup'}
             className="px-8 py-4 rounded-2xl glass-button text-base font-bold flex items-center gap-3 group"
           >
-            <span>Start Free Workspace</span>
+            <span>{user ? 'Go to Workspace' : 'Start Free Workspace'}</span>
             <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
           </Link>
           <Link
-            to="/login"
+            to={user ? '/chat' : '/login'}
             className="px-8 py-4 rounded-2xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-200 font-semibold text-base transition-colors"
           >
-            Explore Dashboard
+            {user ? 'Open AI Chat' : 'Sign In'}
           </Link>
         </motion.div>
       </section>

@@ -1,7 +1,8 @@
 import os
 import warnings
 from pathlib import Path
-from pydantic_settings import BaseSettings
+from pydantic import model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
 from typing import Optional
 
 class Settings(BaseSettings):
@@ -22,12 +23,12 @@ class Settings(BaseSettings):
     
     # Embeddings
     EMBEDDING_MODEL_NAME: str = "sentence-transformers/all-MiniLM-L6-v2"
-    EMBEDDING_PROVIDER: str = "huggingface"  # "huggingface" or "openai"
+    EMBEDDING_PROVIDER: str = "huggingface"  # "huggingface", "gemini", or "openai"
     
     # LLM Settings
     LLM_PROVIDER: str = "gemini"  # "gemini", "openai", "ollama"
     GEMINI_API_KEY: Optional[str] = os.getenv("GEMINI_API_KEY", "")
-    GEMINI_MODEL: str = "gemini-3.6-flash"
+    GEMINI_MODEL: str = "gemini-2.0-flash"
     
     OPENAI_API_KEY: Optional[str] = os.getenv("OPENAI_API_KEY", "")
     OPENAI_MODEL: str = "gpt-4o-mini"
@@ -41,9 +42,23 @@ class Settings(BaseSettings):
     DEFAULT_CHUNK_OVERLAP: int = 150
     MAX_RETRIES: int = 0
 
-    class Config:
-        env_file = [str(Path(__file__).resolve().parent.parent.parent / ".env"), ".env"]
-        extra = "ignore"
+    model_config = SettingsConfigDict(
+        env_file=[str(Path(__file__).resolve().parent.parent.parent / ".env"), ".env"],
+        extra="ignore",
+    )
+
+    @model_validator(mode="after")
+    def resolve_relative_paths(self) -> "Settings":
+        if not self.DATA_DIR.is_absolute():
+            self.DATA_DIR = (self.BASE_DIR / self.DATA_DIR).resolve()
+        if not self.UPLOAD_DIR.is_absolute():
+            self.UPLOAD_DIR = (self.BASE_DIR / self.UPLOAD_DIR).resolve()
+        if not self.VECTORSTORE_DIR.is_absolute():
+            self.VECTORSTORE_DIR = (self.BASE_DIR / self.VECTORSTORE_DIR).resolve()
+        if self.DATABASE_URL.startswith("sqlite:///./"):
+            rel = self.DATABASE_URL[len("sqlite:///./"):]
+            self.DATABASE_URL = f"sqlite:///{(self.BASE_DIR / rel).as_posix()}"
+        return self
 
 settings = Settings()
 

@@ -17,8 +17,9 @@ export const UploadPage: React.FC = () => {
     try {
       const res = await api.get<Document[]>('/documents');
       setDocuments(res.data);
-    } catch (err) {
+    } catch (err: any) {
       console.error(err);
+      setToast({ message: err.response?.data?.detail || 'Failed to fetch documents', type: 'error' });
     }
   };
 

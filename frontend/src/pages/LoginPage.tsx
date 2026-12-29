@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { Bot, Mail, Lock, ArrowRight, AlertCircle } from 'lucide-react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Bot, Mail, Lock, ArrowRight, AlertCircle, CheckCircle2 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../services/api';
 
@@ -9,6 +9,9 @@ export const LoginPage: React.FC = () => {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+
+  const [searchParams] = useSearchParams();
+  const justRegistered = searchParams.get('registered') === 'true';
 
   const { login } = useAuth();
   const navigate = useNavigate();
@@ -48,6 +51,13 @@ export const LoginPage: React.FC = () => {
           <h2 className="text-2xl font-bold text-white">Welcome Back</h2>
           <p className="text-slate-400 text-sm">Sign in to access your RAG document assistant</p>
         </div>
+
+        {justRegistered && !error && (
+          <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-sm flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 flex-shrink-0" />
+            <span>Account created successfully! Please sign in.</span>
+          </div>
+        )}
 
         {error && (
           <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-red-400 text-sm flex items-center gap-2">

@@ -24,12 +24,19 @@ except ImportError:
 
 
 class DocumentProcessor:
-    def __init__(self, chunk_size: int = 1000, chunk_overlap: int = 150):
-        self.chunk_size = chunk_size
-        self.chunk_overlap = chunk_overlap
-        self.splitter = RecursiveCharacterTextSplitter(
-            chunk_size=self.chunk_size,
-            chunk_overlap=self.chunk_overlap,
+    def __init__(self, chunk_size: Optional[int] = None, chunk_overlap: Optional[int] = None):
+        self._explicit_chunk_size = chunk_size
+        self._explicit_chunk_overlap = chunk_overlap
+
+    def _get_splitter(self) -> RecursiveCharacterTextSplitter:
+        chunk_size = self._explicit_chunk_size if self._explicit_chunk_size is not None else settings.DEFAULT_CHUNK_SIZE
+        chunk_overlap = self._explicit_chunk_overlap if self._explicit_chunk_overlap is not None else settings.DEFAULT_CHUNK_OVERLAP
+        # Ensure overlap is always strictly smaller than chunk_size
+        chunk_size = max(100, int(chunk_size))
+        chunk_overlap = max(0, min(int(chunk_overlap), chunk_size - 1))
+        return RecursiveCharacterTextSplitter(
+            chunk_size=chunk_size,
+            chunk_overlap=chunk_overlap,
             separators=["\n\n", "\n", ". ", " ", ""]
         )
 
@@ -65,10 +72,10 @@ class DocumentProcessor:
             )
             response = model.generate_content([prompt, compressed_img])
             return response.text or ""
-        except Exception as e:
-            # If rate limited or quota issue, try fallback model
+        except Exception:
+            # Fallback to stable Gemini Flash model if configured model is unavailable
             try:
-                model = genai.GenerativeModel("gemini-3.5-flash")
+                model = genai.GenerativeModel("gemini-1.5-flash")
                 response = model.generate_content([prompt, compressed_img])
                 return response.text or ""
             except Exception as e2:
@@ -213,11 +220,12 @@ class DocumentProcessor:
 
         full_raw_text = "\n\n".join([text for _, text in pages_content])
         
+        splitter = self._get_splitter()
         chunks = []
         chunk_idx = 0
 
         for page_num, text in pages_content:
-            sub_chunks = self.splitter.split_text(text)
+            sub_chunks = splitter.split_text(text)
             for sub_chunk in sub_chunks:
                 if len(sub_chunk.strip()) > 10:  # Ignore tiny noise chunks
                     chunks.append({

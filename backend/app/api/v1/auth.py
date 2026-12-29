@@ -67,6 +67,8 @@ def update_profile(
         current_user.email = profile_in.email
     if profile_in.password:
         current_user.hashed_password = get_password_hash(profile_in.password)
+    if profile_in.avatar_url is not None:
+        current_user.avatar_url = profile_in.avatar_url
     
     db.commit()
     db.refresh(current_user)

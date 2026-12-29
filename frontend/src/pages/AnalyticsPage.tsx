@@ -1,17 +1,37 @@
 import React, { useState, useEffect } from 'react';
-import { BarChart3, FileText, Zap, PieChart, Activity, Layers } from 'lucide-react';
+import { BarChart3, Zap, PieChart, Activity, Layers } from 'lucide-react';
 import { api } from '../services/api';
 import { DashboardStats } from '../types';
+import { LoadingSkeleton } from '../components/LoadingSkeleton';
+import { Toast } from '../components/Toast';
 
 export const AnalyticsPage: React.FC = () => {
   const [stats, setStats] = useState<DashboardStats | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' | 'info' } | null>(null);
 
   useEffect(() => {
-    api.get<DashboardStats>('/analytics/dashboard').then((res) => setStats(res.data)).catch(console.error);
+    api
+      .get<DashboardStats>('/analytics/dashboard')
+      .then((res) => setStats(res.data))
+      .catch((err) => {
+        console.error(err);
+        setToast({ message: err.response?.data?.detail || 'Failed to load analytics', type: 'error' });
+      })
+      .finally(() => setLoading(false));
   }, []);
+
+  if (loading) {
+    return (
+      <div className="p-6 lg:p-8 max-w-6xl mx-auto">
+        <LoadingSkeleton rows={5} />
+      </div>
+    );
+  }
 
   return (
     <div className="p-6 lg:p-8 max-w-6xl mx-auto space-y-8">
+      {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
       <div>
         <h1 className="text-3xl font-extrabold text-white">RAG Metrics & System Analytics</h1>
         <p className="text-slate-400 text-sm mt-1">Real-time statistics on document uploads, vector query speeds, and popular topics.</p>

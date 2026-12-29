@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { Settings, Cpu, Layers, Moon, Sun, Save, Check, RefreshCw } from 'lucide-react';
+import { Cpu, Layers, Moon, Sun, Save, RefreshCw, ShieldAlert } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
+import { useAuth } from '../context/AuthContext';
 import { Toast } from '../components/Toast';
 import { api } from '../services/api';
 
@@ -12,11 +13,14 @@ interface SystemSettings {
   ollama_base_url: string;
   chunk_size: number;
   chunk_overlap: number;
+  vectorstore_type: string;
 }
 
 export const SettingsPage: React.FC = () => {
   const { theme, toggleTheme } = useTheme();
-  const [settings, setSettings] = useState<SystemSettings | null>(null);
+  const { user } = useAuth();
+  const isAdmin = user?.role === 'admin';
+
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' | 'info' } | null>(null);
@@ -37,7 +41,6 @@ export const SettingsPage: React.FC = () => {
         setLoading(true);
         const res = await api.get<SystemSettings>('/settings');
         const s = res.data;
-        setSettings(s);
         setProvider(s.llm_provider);
         setGeminiModel(s.gemini_model);
         setOpenaiModel(s.openai_model);
@@ -57,6 +60,7 @@ export const SettingsPage: React.FC = () => {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!isAdmin) return;
     setSaving(true);
     try {
       await api.post('/settings', {
@@ -68,7 +72,7 @@ export const SettingsPage: React.FC = () => {
         chunk_size: parseInt(chunkSize, 10),
         chunk_overlap: parseInt(chunkOverlap, 10),
       });
-      setToast({ message: '✅ RAG Pipeline & Model Configuration saved successfully', type: 'success' });
+      setToast({ message: 'RAG Pipeline & Model Configuration saved successfully', type: 'success' });
     } catch (err: any) {
       setToast({ message: err.response?.data?.detail || 'Failed to save settings', type: 'error' });
     } finally {
@@ -95,6 +99,13 @@ export const SettingsPage: React.FC = () => {
         <p className="text-slate-400 text-sm mt-1">Configure language models, embedding chunk parameters, and UI themes. Settings are persisted to the database.</p>
       </div>
 
+      {!isAdmin && (
+        <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs flex items-center gap-2">
+          <ShieldAlert className="w-4 h-4 flex-shrink-0" />
+          <span>Read-only view: Admin privileges are required to modify global LLM and chunking settings. Theme preference remains editable.</span>
+        </div>
+      )}
+
       {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
 
       <form onSubmit={handleSave} className="space-y-6">
@@ -104,14 +115,15 @@ export const SettingsPage: React.FC = () => {
             <Cpu className="w-5 h-5 text-brand-400" />
             Large Language Model Provider
           </h3>
-          
+
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             {['gemini', 'openai', 'ollama'].map((p) => (
               <button
                 type="button"
                 key={p}
+                disabled={!isAdmin}
                 onClick={() => setProvider(p)}
-                className={`p-4 rounded-2xl border text-left font-bold capitalize text-sm transition-all ${
+                className={`p-4 rounded-2xl border text-left font-bold capitalize text-sm transition-all disabled:opacity-70 ${
                   provider === p ? 'bg-brand-600/20 border-brand-500 text-white' : 'bg-slate-950/60 border-slate-800 text-slate-400 hover:border-slate-600'
                 }`}
               >
@@ -129,12 +141,12 @@ export const SettingsPage: React.FC = () => {
             ))}
           </div>
 
-          {/* Provider-specific model config */}
           {provider === 'gemini' && (
             <div className="space-y-1.5 pt-2">
               <label className="text-xs font-semibold text-slate-300">Gemini Model</label>
               <select
                 value={geminiModel}
+                disabled={!isAdmin}
                 onChange={(e) => setGeminiModel(e.target.value)}
                 className="w-full px-4 py-2.5 bg-slate-950/60 border border-slate-800 rounded-xl text-sm text-slate-200 focus:outline-none focus:border-brand-500"
               >
@@ -150,6 +162,7 @@ export const SettingsPage: React.FC = () => {
               <label className="text-xs font-semibold text-slate-300">OpenAI Model</label>
               <select
                 value={openaiModel}
+                disabled={!isAdmin}
                 onChange={(e) => setOpenaiModel(e.target.value)}
                 className="w-full px-4 py-2.5 bg-slate-950/60 border border-slate-800 rounded-xl text-sm text-slate-200 focus:outline-none focus:border-brand-500"
               >
@@ -166,6 +179,7 @@ export const SettingsPage: React.FC = () => {
                 <label className="text-xs font-semibold text-slate-300">Ollama Model Name</label>
                 <input
                   type="text"
+                  disabled={!isAdmin}
                   value={ollamaModel}
                   onChange={(e) => setOllamaModel(e.target.value)}
                   placeholder="llama3, mistral, etc."
@@ -176,6 +190,7 @@ export const SettingsPage: React.FC = () => {
                 <label className="text-xs font-semibold text-slate-300">Ollama Base URL</label>
                 <input
                   type="text"
+                  disabled={!isAdmin}
                   value={ollamaUrl}
                   onChange={(e) => setOllamaUrl(e.target.value)}
                   placeholder="http://localhost:11434"
@@ -192,13 +207,14 @@ export const SettingsPage: React.FC = () => {
             <Layers className="w-5 h-5 text-purple-400" />
             Document Chunking Parameters
           </h3>
-          <p className="text-xs text-slate-400">These settings apply to <strong className="text-slate-300">newly uploaded</strong> documents. Existing indexed documents are not affected.</p>
+          <p className="text-xs text-slate-400">These settings apply to <strong className="text-slate-300">newly uploaded</strong> documents. Existing indexed documents are not affected until re-indexed.</p>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-1.5">
               <label className="text-xs font-semibold text-slate-300">Chunk Size (Characters)</label>
               <input
                 type="number"
+                disabled={!isAdmin}
                 value={chunkSize}
                 min={200}
                 max={4000}
@@ -212,6 +228,7 @@ export const SettingsPage: React.FC = () => {
               <label className="text-xs font-semibold text-slate-300">Chunk Overlap (Characters)</label>
               <input
                 type="number"
+                disabled={!isAdmin}
                 value={chunkOverlap}
                 min={0}
                 max={500}
@@ -239,14 +256,16 @@ export const SettingsPage: React.FC = () => {
           </div>
         </div>
 
-        <button
-          type="submit"
-          disabled={saving}
-          className="px-6 py-3 rounded-xl glass-button font-bold text-sm flex items-center gap-2 disabled:opacity-60"
-        >
-          {saving ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-          <span>{saving ? 'Saving...' : 'Save Settings'}</span>
-        </button>
+        {isAdmin && (
+          <button
+            type="submit"
+            disabled={saving}
+            className="px-6 py-3 rounded-xl glass-button font-bold text-sm flex items-center gap-2 disabled:opacity-60"
+          >
+            {saving ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+            <span>{saving ? 'Saving...' : 'Save Settings'}</span>
+          </button>
+        )}
       </form>
     </div>
   );

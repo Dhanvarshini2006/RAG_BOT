@@ -1,11 +1,14 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Bot, User as UserIcon, LogOut, Settings, Shield, Search } from 'lucide-react';
+import { Bot, LogOut, Shield, Search, Menu } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { ThemeToggle } from './ThemeToggle';
-import { api } from '../services/api';
 
-export const Navbar: React.FC = () => {
+interface NavbarProps {
+  onToggleMobileNav?: () => void;
+}
+
+export const Navbar: React.FC<NavbarProps> = ({ onToggleMobileNav }) => {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const [searchQuery, setSearchQuery] = useState('');
@@ -20,6 +23,16 @@ export const Navbar: React.FC = () => {
   return (
     <header className="sticky top-0 z-40 bg-slate-900/80 backdrop-blur-xl border-b border-slate-800/80 px-4 lg:px-8 py-3 flex items-center justify-between">
       <div className="flex items-center gap-3">
+        {user && onToggleMobileNav && (
+          <button
+            type="button"
+            onClick={onToggleMobileNav}
+            className="md:hidden p-2 rounded-xl bg-slate-800/80 text-slate-300 border border-slate-700/60"
+            aria-label="Toggle navigation menu"
+          >
+            <Menu className="w-5 h-5" />
+          </button>
+        )}
         <Link to="/dashboard" className="flex items-center gap-2 group">
           <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-brand-600 via-brand-accent to-pink-500 p-0.5 flex items-center justify-center shadow-lg shadow-brand-500/20 group-hover:scale-105 transition-transform">
             <div className="w-full h-full bg-slate-950 rounded-[10px] flex items-center justify-center">
@@ -53,9 +66,17 @@ export const Navbar: React.FC = () => {
               to="/profile"
               className="flex items-center gap-2 p-1.5 pr-3 rounded-xl bg-slate-800/50 hover:bg-slate-800 border border-slate-700/50 transition-colors text-sm font-medium"
             >
-              <div className="w-7 h-7 rounded-lg bg-brand-600 flex items-center justify-center text-white font-bold text-xs">
-                {user.full_name.charAt(0).toUpperCase()}
-              </div>
+              {user.avatar_url ? (
+                <img
+                  src={user.avatar_url}
+                  alt={user.full_name}
+                  className="w-7 h-7 rounded-lg object-cover"
+                />
+              ) : (
+                <div className="w-7 h-7 rounded-lg bg-brand-600 flex items-center justify-center text-white font-bold text-xs">
+                  {user.full_name.charAt(0).toUpperCase()}
+                </div>
+              )}
               <span className="text-slate-200 hidden sm:inline">{user.full_name.split(' ')[0]}</span>
             </Link>
 

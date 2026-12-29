@@ -1,4 +1,4 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 from typing import Optional, List
 from datetime import datetime
 
@@ -24,8 +24,7 @@ class ChatMessageResponse(BaseModel):
     citations: List[SourceCitation] = []
     created_at: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 class SessionResponse(BaseModel):
     id: int
@@ -35,5 +34,8 @@ class SessionResponse(BaseModel):
     updated_at: datetime
     message_count: Optional[int] = 0
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
+
+class SessionUpdate(BaseModel):
+    title: Optional[str] = None
+    is_favorite: Optional[str] = None

@@ -4,7 +4,11 @@
 
 @layer base {
   body {
-    @apply bg-slate-950 text-slate-100 selection:bg-brand-500 selection:text-white;
+    @apply bg-slate-950 text-slate-100 selection:bg-brand-500 selection:text-white transition-colors duration-200;
+  }
+
+  html.light body {
+    @apply bg-slate-50 text-slate-900;
   }
 }
 
@@ -13,12 +17,72 @@
   @apply bg-slate-900/70 backdrop-blur-xl border border-slate-800/80 shadow-2xl;
 }
 
+html.light .glass-panel {
+  @apply bg-white/85 border-slate-200/90 shadow-lg;
+}
+
 .glass-panel-light {
   @apply bg-white/80 backdrop-blur-xl border border-slate-200/80 shadow-xl;
 }
 
 .glass-button {
   @apply bg-gradient-to-r from-brand-600 to-brand-accent hover:from-brand-500 hover:to-purple-500 text-white font-medium shadow-lg shadow-brand-500/25 transition-all duration-200 active:scale-95;
+}
+
+/* Light-mode surface & typography overrides */
+html.light .bg-slate-950,
+html.light .bg-slate-950\/80,
+html.light .bg-slate-950\/60 {
+  background-color: #f8fafc !important;
+}
+
+html.light .bg-slate-900,
+html.light .bg-slate-900\/80,
+html.light .bg-slate-900\/70,
+html.light .bg-slate-900\/60,
+html.light .bg-slate-900\/50,
+html.light .bg-slate-900\/40 {
+  background-color: rgba(255, 255, 255, 0.9) !important;
+}
+
+html.light .bg-slate-800,
+html.light .bg-slate-800\/80,
+html.light .bg-slate-800\/60,
+html.light .bg-slate-800\/50 {
+  background-color: #f1f5f9 !important;
+}
+
+html.light .border-slate-800,
+html.light .border-slate-800\/80,
+html.light .border-slate-700,
+html.light .border-slate-700\/80,
+html.light .border-slate-700\/60 {
+  border-color: #e2e8f0 !important;
+}
+
+html.light .text-white {
+  color: #0f172a !important;
+}
+
+html.light .glass-button,
+html.light .glass-button *,
+html.light .bg-brand-600,
+html.light .bg-brand-600 *,
+html.light .from-brand-600 {
+  color: #ffffff !important;
+}
+
+html.light .text-slate-100,
+html.light .text-slate-200 {
+  color: #1e293b !important;
+}
+
+html.light .text-slate-300 {
+  color: #334155 !important;
+}
+
+html.light .text-slate-400 {
+  color: #64748b !important;
 }
 
 /* Custom Scrollbar */
@@ -32,12 +96,12 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.2);
+  background: rgba(148, 163, 184, 0.25);
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(148, 163, 184, 0.4);
+  background: rgba(148, 163, 184, 0.45);
 }
 
 /* Markdown styling inside chat answers */
@@ -65,6 +129,12 @@
   color: #f8fafc;
 }
 
+html.light .prose-custom h1,
+html.light .prose-custom h2,
+html.light .prose-custom h3 {
+  color: #0f172a;
+}
+
 .prose-custom code {
   background-color: rgba(30, 41, 59, 0.8);
   padding: 0.2rem 0.4rem;
@@ -72,6 +142,11 @@
   font-family: monospace;
   font-size: 0.875em;
   color: #38bdf8;
+}
+
+html.light .prose-custom code {
+  background-color: #e2e8f0;
+  color: #0369a1;
 }
 
 .prose-custom pre {
@@ -82,4 +157,9 @@
   margin-top: 0.75rem;
   margin-bottom: 0.75rem;
   border: 1px solid #1e293b;
+}
+
+html.light .prose-custom pre {
+  background-color: #f1f5f9;
+  border-color: #cbd5e1;
 }

@@ -1,12 +1,13 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Send, Bot, User, Trash2, Download, RefreshCw, FileText, Sparkles, Filter, Check, Copy } from 'lucide-react';
+import { Send, Bot, User, Trash2, Download, FileText, Sparkles, Filter, Check, Copy, Star, History, X } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { api } from '../services/api';
 import { ChatMessage, ChatSession, Document, SourceCitation } from '../types';
 import { SourceCitationModal } from '../components/SourceCitationModal';
 import { AudioRecorder, TextToSpeechButton } from '../components/AudioRecorder';
+import { Toast } from '../components/Toast';
 
 export const ChatPage: React.FC = () => {
   const [sessions, setSessions] = useState<ChatSession[]>([]);
@@ -14,6 +15,9 @@ export const ChatPage: React.FC = () => {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
+
+  // Mobile sidebar state
+  const [mobileHistoryOpen, setMobileHistoryOpen] = useState(false);
 
   // Available Documents for RAG Filter
   const [availableDocs, setAvailableDocs] = useState<Document[]>([]);
@@ -25,6 +29,7 @@ export const ChatPage: React.FC = () => {
   const [isCitationOpen, setIsCitationOpen] = useState(false);
 
   const [copiedId, setCopiedId] = useState<number | null>(null);
+  const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' | 'info' } | null>(null);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const [searchParams] = useSearchParams();
@@ -61,9 +66,10 @@ export const ChatPage: React.FC = () => {
 
   useEffect(() => {
     if (activeSessionId) {
-      api.get<ChatMessage[]>(`/chat/sessions/${activeSessionId}/messages`)
+      api
+        .get<ChatMessage[]>(`/chat/sessions/${activeSessionId}/messages`)
         .then((res) => setMessages(res.data))
-        .catch(console.error);
+        .catch(() => setToast({ message: 'Failed to load chat history', type: 'error' }));
     }
   }, [activeSessionId]);
 
@@ -78,7 +84,6 @@ export const ChatPage: React.FC = () => {
     setInput('');
     setLoading(true);
 
-    // Optimistic User message display
     const tempUserMsg: ChatMessage = {
       id: Date.now(),
       session_id: activeSessionId || 0,
@@ -103,8 +108,11 @@ export const ChatPage: React.FC = () => {
       }
 
       setMessages((prev) => [...prev.filter((m) => m.id !== tempUserMsg.id), tempUserMsg, res.data]);
-    } catch (err) {
-      console.error('Chat error:', err);
+    } catch (err: any) {
+      // Roll back optimistic user message and show toast
+      setMessages((prev) => prev.filter((m) => m.id !== tempUserMsg.id));
+      setInput(textToSend);
+      setToast({ message: err.response?.data?.detail || 'Failed to get RAG response', type: 'error' });
     } finally {
       setLoading(false);
     }
@@ -113,21 +121,39 @@ export const ChatPage: React.FC = () => {
   const createNewChat = () => {
     setActiveSessionId(null);
     setMessages([]);
+    setMobileHistoryOpen(false);
   };
 
-  const deleteCurrentChat = async () => {
-    if (!activeSessionId) return;
+  const deleteSessionById = async (sessId: number) => {
     try {
-      await api.delete(`/chat/sessions/${activeSessionId}`);
-      setActiveSessionId(null);
-      setMessages([]);
+      await api.delete(`/chat/sessions/${sessId}`);
+      if (activeSessionId === sessId) {
+        setActiveSessionId(null);
+        setMessages([]);
+      }
       fetchSessions();
-    } catch (err) {
-      console.error(err);
+      setToast({ message: 'Chat session deleted', type: 'info' });
+    } catch {
+      setToast({ message: 'Failed to delete session', type: 'error' });
+    }
+  };
+
+  const toggleFavoriteSession = async (sess: ChatSession, e: React.MouseEvent) => {
+    e.stopPropagation();
+    const nextFav = sess.is_favorite === 'true' ? 'false' : 'true';
+    try {
+      await api.patch(`/chat/sessions/${sess.id}`, { is_favorite: nextFav });
+      setSessions((prev) => prev.map((s) => (s.id === sess.id ? { ...s, is_favorite: nextFav } : s)));
+    } catch {
+      setToast({ message: 'Failed to update session', type: 'error' });
     }
   };
 
   const exportChatAsTXT = () => {
+    if (messages.length === 0) {
+      setToast({ message: 'No messages to export', type: 'info' });
+      return;
+    }
     const chatText = messages
       .map((m) => `[${m.role.toUpperCase()}]: ${m.content}`)
       .join('\n\n------------------------\n\n');
@@ -137,6 +163,7 @@ export const ChatPage: React.FC = () => {
     a.href = url;
     a.download = `chat-export-session-${activeSessionId || 'new'}.txt`;
     a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   const copyToClipboard = (text: string, id: number) => {
@@ -145,61 +172,124 @@ export const ChatPage: React.FC = () => {
     setTimeout(() => setCopiedId(null), 2000);
   };
 
-  return (
-    <div className="flex h-[calc(100vh-4rem)] bg-slate-950 text-slate-100 overflow-hidden">
-      {/* Sessions Sidebar */}
-      <div className="w-72 bg-slate-900/70 backdrop-blur-md border-r border-slate-800/80 flex flex-col justify-between hidden md:flex">
-        <div className="p-4 space-y-4">
+  const sessionsSidebarContent = (
+    <div className="flex flex-col justify-between h-full">
+      <div className="p-4 space-y-4">
+        <div className="flex items-center gap-2">
           <button
             onClick={createNewChat}
-            className="w-full py-2.5 rounded-xl glass-button text-sm font-bold flex items-center justify-center gap-2"
+            className="flex-1 py-2.5 rounded-xl glass-button text-sm font-bold flex items-center justify-center gap-2"
           >
             <Sparkles className="w-4 h-4" />
             <span>New Chat Session</span>
           </button>
+          {mobileHistoryOpen && (
+            <button
+              onClick={() => setMobileHistoryOpen(false)}
+              className="md:hidden p-2 rounded-xl bg-slate-800 text-slate-300"
+              aria-label="Close chat history"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
+        </div>
 
-          <div className="space-y-1">
-            <h4 className="px-3 text-xs font-semibold text-slate-400 uppercase tracking-wider">Chat History</h4>
-            <div className="max-h-[calc(100vh-14rem)] overflow-y-auto space-y-1 pr-1">
-              {sessions.map((sess) => (
-                <button
-                  key={sess.id}
-                  onClick={() => setActiveSessionId(sess.id)}
-                  className={`w-full text-left px-3 py-2.5 rounded-xl text-xs font-medium transition-all truncate block ${
-                    activeSessionId === sess.id
-                      ? 'bg-slate-800 text-brand-400 border border-slate-700/80'
-                      : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/40'
-                  }`}
-                >
-                  {sess.title}
-                </button>
-              ))}
-            </div>
+        <div className="space-y-1">
+          <h4 className="px-3 text-xs font-semibold text-slate-400 uppercase tracking-wider">Chat History</h4>
+          <div className="max-h-[calc(100vh-16rem)] overflow-y-auto space-y-1 pr-1">
+            {sessions.map((sess) => (
+              <div
+                key={sess.id}
+                onClick={() => {
+                  setActiveSessionId(sess.id);
+                  setMobileHistoryOpen(false);
+                }}
+                className={`group w-full text-left px-3 py-2.5 rounded-xl text-xs font-medium transition-all flex items-center justify-between gap-2 cursor-pointer ${
+                  activeSessionId === sess.id
+                    ? 'bg-slate-800 text-brand-400 border border-slate-700/80'
+                    : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/40'
+                }`}
+              >
+                <span className="truncate flex-1">{sess.title}</span>
+                <div className="flex items-center gap-1 opacity-80 group-hover:opacity-100">
+                  <button
+                    type="button"
+                    onClick={(e) => toggleFavoriteSession(sess, e)}
+                    className={`p-1 rounded hover:bg-slate-700/60 ${
+                      sess.is_favorite === 'true' ? 'text-amber-400' : 'text-slate-500'
+                    }`}
+                    title="Favorite session"
+                  >
+                    <Star className="w-3.5 h-3.5" fill={sess.is_favorite === 'true' ? 'currentColor' : 'none'} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      deleteSessionById(sess.id);
+                    }}
+                    className="p-1 rounded text-slate-500 hover:text-red-400 hover:bg-slate-700/60"
+                    title="Delete session"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            ))}
           </div>
         </div>
-
-        {/* RAG Document Filter Button */}
-        <div className="p-4 border-t border-slate-800">
-          <button
-            onClick={() => setShowFilterModal(!showFilterModal)}
-            className="w-full p-2.5 rounded-xl bg-slate-800/60 hover:bg-slate-800 border border-slate-700/60 text-xs font-semibold text-slate-300 flex items-center justify-between"
-          >
-            <div className="flex items-center gap-2">
-              <Filter className="w-4 h-4 text-brand-400" />
-              <span>RAG Scope Filter</span>
-            </div>
-            <span className="px-2 py-0.5 rounded-full bg-brand-500/20 text-brand-400 text-[10px]">
-              {selectedDocIds.length === 0 ? 'All Docs' : `${selectedDocIds.length} Selected`}
-            </span>
-          </button>
-        </div>
       </div>
+
+      {/* RAG Document Filter Button */}
+      <div className="p-4 border-t border-slate-800">
+        <button
+          onClick={() => setShowFilterModal(!showFilterModal)}
+          className="w-full p-2.5 rounded-xl bg-slate-800/60 hover:bg-slate-800 border border-slate-700/60 text-xs font-semibold text-slate-300 flex items-center justify-between"
+        >
+          <div className="flex items-center gap-2">
+            <Filter className="w-4 h-4 text-brand-400" />
+            <span>RAG Scope Filter</span>
+          </div>
+          <span className="px-2 py-0.5 rounded-full bg-brand-500/20 text-brand-400 text-[10px]">
+            {selectedDocIds.length === 0 ? 'All Docs' : `${selectedDocIds.length} Selected`}
+          </span>
+        </button>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="flex h-[calc(100vh-4rem)] bg-slate-950 text-slate-100 overflow-hidden relative">
+      {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
+
+      {/* Desktop Sessions Sidebar */}
+      <div className="w-72 bg-slate-900/70 backdrop-blur-md border-r border-slate-800/80 hidden md:flex flex-col">
+        {sessionsSidebarContent}
+      </div>
+
+      {/* Mobile Sessions Drawer */}
+      {mobileHistoryOpen && (
+        <div className="fixed inset-0 z-50 md:hidden flex">
+          <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm" onClick={() => setMobileHistoryOpen(false)} />
+          <div className="relative z-10 w-72 bg-slate-900 border-r border-slate-800 h-full">
+            {sessionsSidebarContent}
+          </div>
+        </div>
+      )}
 
       {/* Main Chat Interface */}
       <div className="flex-1 flex flex-col justify-between h-full bg-slate-950 relative">
         {/* Top Chat Bar */}
         <div className="px-6 py-3 border-b border-slate-800/80 bg-slate-900/40 backdrop-blur-md flex items-center justify-between">
           <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setMobileHistoryOpen(true)}
+              className="md:hidden p-2 rounded-xl bg-slate-800 text-slate-300"
+              aria-label="Open chat history"
+            >
+              <History className="w-4 h-4" />
+            </button>
             <Bot className="w-6 h-6 text-brand-400" />
             <div>
               <h3 className="font-bold text-sm text-white">Smart RAG Assistant</h3>
@@ -218,7 +308,7 @@ export const ChatPage: React.FC = () => {
             </button>
             {activeSessionId && (
               <button
-                onClick={deleteCurrentChat}
+                onClick={() => deleteSessionById(activeSessionId)}
                 className="p-2 rounded-xl bg-red-500/10 hover:bg-red-500/20 text-red-400 text-xs font-medium border border-red-500/20 transition-colors"
                 title="Clear conversation history"
               >
@@ -237,14 +327,14 @@ export const ChatPage: React.FC = () => {
               </div>
               <h3 className="text-xl font-bold text-white">Ask Anything from Your Documents</h3>
               <p className="text-sm leading-relaxed">
-                SmartRAG will retrieve relevant text chunks from ChromaDB/FAISS and generate clear responses using Gemini.
+                SmartRAG will retrieve relevant text chunks from your vector store and generate clear responses using your configured LLM.
               </p>
 
               <div className="grid grid-cols-1 gap-2 text-xs w-full text-left pt-2">
                 {[
-                  "What are the main findings in the uploaded document?",
-                  "Summarize key policies or requirements mentioned.",
-                  "Extract numerical data and statistics from the CSV/PDF."
+                  'What are the main findings in the uploaded document?',
+                  'Summarize key policies or requirements mentioned.',
+                  'Extract numerical data and statistics from the CSV/PDF.',
                 ].map((q, idx) => (
                   <button
                     key={idx}
@@ -268,15 +358,15 @@ export const ChatPage: React.FC = () => {
                   </div>
                 )}
 
-                <div className={`max-w-3xl rounded-2xl p-4 space-y-2 ${
-                  msg.role === 'user'
-                    ? 'bg-gradient-to-r from-brand-600 to-brand-700 text-white shadow-lg shadow-brand-500/10'
-                    : 'bg-slate-900/80 border border-slate-800 text-slate-200 shadow-xl'
-                }`}>
+                <div
+                  className={`max-w-3xl rounded-2xl p-4 space-y-2 ${
+                    msg.role === 'user'
+                      ? 'bg-gradient-to-r from-brand-600 to-brand-700 text-white shadow-lg shadow-brand-500/10'
+                      : 'bg-slate-900/80 border border-slate-800 text-slate-200 shadow-xl'
+                  }`}
+                >
                   <div className="prose-custom text-sm">
-                    <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                      {msg.content}
-                    </ReactMarkdown>
+                    <ReactMarkdown remarkPlugins={[remarkGfm]}>{msg.content}</ReactMarkdown>
                   </div>
 
                   {msg.role === 'assistant' && (
@@ -372,23 +462,27 @@ export const ChatPage: React.FC = () => {
             <p className="text-xs text-slate-400">Select specific documents to restrict vector search context:</p>
 
             <div className="max-h-60 overflow-y-auto space-y-2 pr-1">
-              {availableDocs.map((doc) => (
-                <label key={doc.id} className="flex items-center gap-3 p-2.5 rounded-xl bg-slate-950 border border-slate-800 cursor-pointer text-xs">
-                  <input
-                    type="checkbox"
-                    checked={selectedDocIds.includes(doc.id)}
-                    onChange={(e) => {
-                      if (e.target.checked) {
-                        setSelectedDocIds((prev) => [...prev, doc.id]);
-                      } else {
-                        setSelectedDocIds((prev) => prev.filter((id) => id !== doc.id));
-                      }
-                    }}
-                    className="rounded border-slate-700 bg-slate-800 text-brand-500 focus:ring-0"
-                  />
-                  <span className="font-medium text-slate-200 truncate">{doc.original_filename}</span>
-                </label>
-              ))}
+              {availableDocs.length === 0 ? (
+                <p className="text-xs text-slate-400 py-4 text-center">No documents uploaded yet.</p>
+              ) : (
+                availableDocs.map((doc) => (
+                  <label key={doc.id} className="flex items-center gap-3 p-2.5 rounded-xl bg-slate-950 border border-slate-800 cursor-pointer text-xs">
+                    <input
+                      type="checkbox"
+                      checked={selectedDocIds.includes(doc.id)}
+                      onChange={(e) => {
+                        if (e.target.checked) {
+                          setSelectedDocIds((prev) => [...prev, doc.id]);
+                        } else {
+                          setSelectedDocIds((prev) => prev.filter((id) => id !== doc.id));
+                        }
+                      }}
+                      className="rounded border-slate-700 bg-slate-800 text-brand-500 focus:ring-0"
+                    />
+                    <span className="font-medium text-slate-200 truncate">{doc.original_filename}</span>
+                  </label>
+                ))
+              )}
             </div>
 
             <div className="flex justify-end gap-2 pt-2">

@@ -4,13 +4,16 @@ import { FileText, MessageSquare, Database, Zap, UploadCloud, Plus, Search, Arro
 import { api } from '../services/api';
 import { Document, ChatSession, DashboardStats, SearchResult } from '../types';
 import { LoadingSkeleton } from '../components/LoadingSkeleton';
+import { Toast } from '../components/Toast';
 
 export const DashboardPage: React.FC = () => {
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [documents, setDocuments] = useState<Document[]>([]);
   const [sessions, setSessions] = useState<ChatSession[]>([]);
+  const [vectorStoreType, setVectorStoreType] = useState<string>('FAISS');
   const [loading, setLoading] = useState(true);
   const [searchResult, setSearchResult] = useState<SearchResult | null>(null);
+  const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' | 'info' } | null>(null);
   
   const [searchParams] = useSearchParams();
   const queryParam = searchParams.get('search');
@@ -19,15 +22,19 @@ export const DashboardPage: React.FC = () => {
     const loadDashboardData = async () => {
       try {
         setLoading(true);
-        const [statsRes, docsRes, sessRes] = await Promise.all([
+        const [statsRes, docsRes, sessRes, settingsRes] = await Promise.all([
           api.get<DashboardStats>('/analytics/dashboard'),
           api.get<Document[]>('/documents'),
           api.get<ChatSession[]>('/chat/sessions'),
+          api.get('/settings').catch(() => null),
         ]);
 
         setStats(statsRes.data);
         setDocuments(docsRes.data);
         setSessions(sessRes.data);
+        if (settingsRes?.data?.vectorstore_type) {
+          setVectorStoreType(String(settingsRes.data.vectorstore_type).toUpperCase());
+        }
 
         if (queryParam) {
           const searchRes = await api.get<SearchResult>(`/search?q=${encodeURIComponent(queryParam)}`);
@@ -35,8 +42,9 @@ export const DashboardPage: React.FC = () => {
         } else {
           setSearchResult(null);
         }
-      } catch (err) {
+      } catch (err: any) {
         console.error('Failed to load dashboard data:', err);
+        setToast({ message: err.response?.data?.detail || 'Failed to load dashboard data', type: 'error' });
       } finally {
         setLoading(false);
       }
@@ -55,6 +63,7 @@ export const DashboardPage: React.FC = () => {
 
   return (
     <div className="p-6 lg:p-8 space-y-8 max-w-7xl mx-auto">
+      {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
       {/* Header Banner */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-6 rounded-3xl bg-gradient-to-r from-slate-900 via-brand-950/40 to-slate-900 border border-slate-800 shadow-xl relative overflow-hidden">
         <div className="space-y-1 relative z-10">
@@ -113,7 +122,7 @@ export const DashboardPage: React.FC = () => {
                 <p className="text-xs text-slate-500">No matching chat messages</p>
               ) : (
                 searchResult.chat_messages.map((m) => (
-                  <Link key={m.message_id} to="/chat" className="block p-3 rounded-xl bg-slate-950 border border-slate-800 text-xs mb-2 hover:border-brand-500/50">
+                  <Link key={m.message_id} to={`/chat?session=${m.session_id}`} className="block p-3 rounded-xl bg-slate-950 border border-slate-800 text-xs mb-2 hover:border-brand-500/50">
                     <span className="font-bold text-brand-400">{m.session_title}</span>
                     <p className="text-slate-300 truncate">{m.snippet}</p>
                   </Link>
@@ -132,7 +141,7 @@ export const DashboardPage: React.FC = () => {
             <FileText className="w-5 h-5 text-brand-400" />
           </div>
           <div className="text-3xl font-extrabold text-white">{stats?.total_documents || 0}</div>
-          <div className="text-xs text-slate-400">Indexed & chunked in ChromaDB</div>
+          <div className="text-xs text-slate-400">Indexed & chunked in {vectorStoreType}</div>
         </div>
 
         <div className="p-6 rounded-2xl glass-panel space-y-3">

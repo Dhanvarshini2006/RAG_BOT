@@ -2,12 +2,13 @@ import json
 from typing import List
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
+from app.core.config import settings
 from app.core.database import get_db
 from app.api.deps import get_current_user
 from app.models.user import User
 from app.models.document import Document
 from app.models.chat import ChatSession, ChatMessage
-from app.schemas.chat import ChatMessageCreate, ChatMessageResponse, SessionResponse, SourceCitation
+from app.schemas.chat import ChatMessageCreate, ChatMessageResponse, SessionResponse, SessionUpdate, SourceCitation
 from app.services.rag_service import rag_service
 from app.services.analytics_service import analytics_service
 
@@ -43,6 +44,33 @@ def get_sessions(
             message_count=count
         ))
     return res
+
+@router.patch("/sessions/{session_id}", response_model=SessionResponse)
+def update_session(
+    session_id: int,
+    session_in: SessionUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    session = db.query(ChatSession).filter(ChatSession.id == session_id, ChatSession.user_id == current_user.id).first()
+    if not session:
+        raise HTTPException(status_code=404, detail="Session not found")
+    if session_in.title is not None:
+        session.title = session_in.title
+    if session_in.is_favorite is not None:
+        session.is_favorite = session_in.is_favorite
+    db.commit()
+    db.refresh(session)
+    count = db.query(ChatMessage).filter(ChatMessage.session_id == session.id).count()
+    return SessionResponse(
+        id=session.id,
+        title=session.title,
+        is_favorite=session.is_favorite,
+        created_at=session.created_at,
+        updated_at=session.updated_at,
+        message_count=count,
+    )
+
 
 @router.delete("/sessions/{session_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_session(
@@ -107,6 +135,10 @@ def send_chat_message(
         db.commit()
         db.refresh(session)
 
+    # Fetch previous chat history BEFORE adding the current user message (avoid autoflush duplication)
+    prev_msgs = db.query(ChatMessage).filter(ChatMessage.session_id == session.id).order_by(ChatMessage.created_at.asc()).all()
+    history = [{"role": m.role, "content": m.content} for m in prev_msgs]
+
     # Save User message
     user_msg = ChatMessage(
         session_id=session.id,
@@ -115,14 +147,18 @@ def send_chat_message(
     )
     db.add(user_msg)
 
-    # Fetch previous chat history in this session
-    prev_msgs = db.query(ChatMessage).filter(ChatMessage.session_id == session.id).order_by(ChatMessage.created_at.asc()).all()
-    history = [{"role": m.role, "content": m.content} for m in prev_msgs]
-
-    # Scope document_ids to current_user
-    target_doc_ids = msg_in.document_ids
+    # Scope document_ids strictly to current_user
     user_has_docs = True
-    if not target_doc_ids:
+    if msg_in.document_ids:
+        owned_docs = db.query(Document).filter(
+            Document.user_id == current_user.id,
+            Document.id.in_(msg_in.document_ids),
+            Document.status == "processed",
+        ).all()
+        target_doc_ids = [d.id for d in owned_docs]
+        if not target_doc_ids:
+            raise HTTPException(status_code=404, detail="No accessible documents found for the requested document_ids")
+    else:
         user_docs = db.query(Document).filter(
             Document.user_id == current_user.id,
             Document.status == "processed"
@@ -178,7 +214,7 @@ def send_chat_message(
         query_text=msg_in.message,
         response_time_ms=response_time_ms,
         count=len(citations),
-        llm_provider=msg_in.llm_provider or "gemini"
+        llm_provider=msg_in.llm_provider or settings.LLM_PROVIDER
     )
 
     return ChatMessageResponse(
