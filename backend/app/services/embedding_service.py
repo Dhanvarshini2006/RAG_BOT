@@ -1,6 +1,7 @@
 import math
 import re
 import hashlib
+import time
 from typing import List
 from pathlib import Path
 from app.core.config import settings
@@ -70,6 +71,59 @@ class SentenceTransformerEmbeddings(Embeddings):
         return vec.tolist()
 
 
+class RateLimitedEmbeddings(Embeddings):
+    """Wraps a remote embedding provider with batching and automatic HTTP 429 retry/backoff."""
+
+    def __init__(self, inner: Embeddings, batch_size: int = 25, max_retries: int = 6):
+        self.inner = inner
+        self.batch_size = batch_size
+        self.max_retries = max_retries
+
+    @staticmethod
+    def _is_rate_limit_error(err: Exception) -> bool:
+        msg = str(err).lower()
+        return any(k in msg for k in ("429", "resourceexhausted", "resource_exhausted", "quota", "rate limit", "rate_limit"))
+
+    @staticmethod
+    def _extract_retry_seconds(err: Exception, default_wait: float) -> float:
+        msg = str(err)
+        m = re.search(r"retry in\s+([0-9]+(?:\.[0-9]+)?)s", msg, flags=re.IGNORECASE)
+        if m:
+            return min(65.0, max(1.0, float(m.group(1)) + 1.0))
+        m2 = re.search(r"retry_delay\s*\{\s*seconds:\s*([0-9]+)", msg, flags=re.IGNORECASE)
+        if m2:
+            return min(65.0, max(1.0, float(m2.group(1)) + 1.0))
+        return min(65.0, default_wait)
+
+    def _call_with_retry(self, fn):
+        wait = 3.0
+        for attempt in range(self.max_retries + 1):
+            try:
+                return fn()
+            except Exception as e:
+                if not self._is_rate_limit_error(e) or attempt >= self.max_retries:
+                    raise
+                delay = self._extract_retry_seconds(e, wait)
+                print(f"EmbeddingService: Rate limit hit (attempt {attempt + 1}/{self.max_retries}); retrying in {delay:.1f}s...")
+                time.sleep(delay)
+                wait = min(60.0, wait * 2.0)
+
+    def embed_documents(self, texts: List[str]) -> List[List[float]]:
+        if not texts:
+            return []
+        all_vectors: List[List[float]] = []
+        for i in range(0, len(texts), self.batch_size):
+            batch = texts[i : i + self.batch_size]
+            if i > 0:
+                time.sleep(0.5)
+            batch_vecs = self._call_with_retry(lambda b=batch: self.inner.embed_documents(b))
+            all_vectors.extend(batch_vecs)
+        return all_vectors
+
+    def embed_query(self, text: str) -> List[float]:
+        return self._call_with_retry(lambda: self.inner.embed_query(text))
+
+
 class PurePythonEmbeddings(Embeddings):
     """Pure Python TF-IDF / Hashing vectorizer -- zero native DLL dependencies, works offline on any platform.
     Used as fallback when no neural embedding provider is available."""
@@ -119,13 +173,16 @@ class EmbeddingService:
         ):
             for gemini_model in ["models/gemini-embedding-001", "models/text-embedding-004"]:
                 try:
-                    emb = GoogleGenerativeAIEmbeddings(
-                        model=gemini_model,
-                        google_api_key=settings.GEMINI_API_KEY,
+                    emb = RateLimitedEmbeddings(
+                        GoogleGenerativeAIEmbeddings(
+                            model=gemini_model,
+                            google_api_key=settings.GEMINI_API_KEY,
+                        ),
+                        batch_size=25,
                     )
                     emb.embed_query("test")
                     _wipe_index_if_provider_changed(gemini_model)
-                    print(f"EmbeddingService: [OK] Using Google Gemini Embeddings ({gemini_model})")
+                    print(f"EmbeddingService: [OK] Using Google Gemini Embeddings ({gemini_model}) with rate-limit retry")
                     return emb
                 except Exception as e:
                     print(f"EmbeddingService: Gemini embedding {gemini_model} unavailable ({e}), trying next...")

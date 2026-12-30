@@ -211,3 +211,26 @@ def test_ollama_llm_provider_integration():
         out = llm.invoke("Hello Ollama")
         assert out.content == "Mocked Ollama answer."
         mocked_post.assert_called_once()
+
+
+def test_rate_limited_embeddings_retries_on_429():
+    from app.services.embedding_service import RateLimitedEmbeddings
+
+    calls = {"count": 0}
+
+    class FlakyEmbeddings:
+        def embed_documents(self, texts):
+            calls["count"] += 1
+            if calls["count"] == 1:
+                raise RuntimeError("429 Quota exceeded. Please retry in 1.2s.")
+            return [[0.1, 0.2] for _ in texts]
+
+        def embed_query(self, text):
+            return [0.1, 0.2]
+
+    wrapper = RateLimitedEmbeddings(FlakyEmbeddings(), batch_size=2, max_retries=3)
+    with patch("app.services.embedding_service.time.sleep") as mock_sleep:
+        vecs = wrapper.embed_documents(["a", "b", "c"])
+    assert len(vecs) == 3
+    assert calls["count"] == 3  # batch1 fail + batch1 retry + batch2
+    mock_sleep.assert_any_call(2.2)
