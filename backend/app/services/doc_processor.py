@@ -73,9 +73,9 @@ class DocumentProcessor:
             response = model.generate_content([prompt, compressed_img])
             return response.text or ""
         except Exception:
-            # Fallback to stable Gemini Flash model if configured model is unavailable
+            # Fallback to current stable Gemini Flash Lite model if configured model is unavailable
             try:
-                model = genai.GenerativeModel("gemini-1.5-flash")
+                model = genai.GenerativeModel("gemini-3.5-flash-lite")
                 response = model.generate_content([prompt, compressed_img])
                 return response.text or ""
             except Exception as e2:

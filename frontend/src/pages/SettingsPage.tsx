@@ -27,7 +27,7 @@ export const SettingsPage: React.FC = () => {
 
   // Local form state
   const [provider, setProvider] = useState('gemini');
-  const [geminiModel, setGeminiModel] = useState('gemini-2.0-flash');
+  const [geminiModel, setGeminiModel] = useState('gemini-3.5-flash-lite');
   const [openaiModel, setOpenaiModel] = useState('gpt-4o-mini');
   const [ollamaModel, setOllamaModel] = useState('llama3');
   const [ollamaUrl, setOllamaUrl] = useState('http://localhost:11434');
@@ -150,9 +150,10 @@ export const SettingsPage: React.FC = () => {
                 onChange={(e) => setGeminiModel(e.target.value)}
                 className="w-full px-4 py-2.5 bg-slate-950/60 border border-slate-800 rounded-xl text-sm text-slate-200 focus:outline-none focus:border-brand-500"
               >
-                <option value="gemini-2.0-flash">gemini-2.0-flash (Recommended)</option>
-                <option value="gemini-1.5-flash">gemini-1.5-flash (Stable)</option>
-                <option value="gemini-1.5-pro">gemini-1.5-pro (Highest Quality)</option>
+                <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (Recommended)</option>
+                <option value="gemini-flash-lite-latest">gemini-flash-lite-latest (Fast)</option>
+                <option value="gemini-flash-latest">gemini-flash-latest (Balanced)</option>
+                <option value="gemini-3-flash-preview">gemini-3-flash-preview (Preview)</option>
               </select>
             </div>
           )}

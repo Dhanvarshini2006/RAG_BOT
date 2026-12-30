@@ -32,24 +32,47 @@ from langchain.prompts import PromptTemplate
 
 
 class GeminiDirectLLM:
-    """Fast, direct Google Generative AI wrapper compatible with LangChain's invoke interface."""
+    """Fast, direct Google Generative AI wrapper with automatic model fallback."""
+    FALLBACK_MODELS = [
+        "gemini-3.5-flash-lite",
+        "gemini-flash-lite-latest",
+        "gemini-3.1-flash-lite-preview",
+        "gemini-3-flash-preview",
+    ]
+
     def __init__(self, model_name: str, api_key: str, temperature: float = 0.2):
         genai.configure(api_key=api_key)
-        clean_model = model_name.replace("models/", "")
-        self.model = genai.GenerativeModel(clean_model)
+        self.model_name = model_name.replace("models/", "")
+        self.model = genai.GenerativeModel(self.model_name)
         self.generation_config = genai.GenerationConfig(temperature=temperature)
 
     def invoke(self, prompt: Any):
         prompt_text = prompt if isinstance(prompt, str) else str(prompt)
-        response = self.model.generate_content(
-            prompt_text,
-            generation_config=self.generation_config,
-            request_options={"timeout": 25},
-        )
-        class Result:
-            def __init__(self, text):
-                self.content = text
-        return Result(response.text if hasattr(response, 'text') else str(response))
+        candidates = [self.model_name] + [m for m in self.FALLBACK_MODELS if m != self.model_name]
+        last_error = None
+        for cand in candidates:
+            try:
+                model = self.model if cand == self.model_name else genai.GenerativeModel(cand)
+                response = model.generate_content(
+                    prompt_text,
+                    generation_config=self.generation_config,
+                    request_options={"timeout": 25},
+                )
+                class Result:
+                    def __init__(self, text):
+                        self.content = text
+                if cand != self.model_name:
+                    print(f"GeminiDirectLLM: primary '{self.model_name}' unavailable, succeeded with fallback '{cand}'")
+                    self.model_name = cand
+                    self.model = model
+                return Result(response.text if hasattr(response, 'text') else str(response))
+            except Exception as e:
+                last_error = e
+                err_str = str(e)
+                if "API_KEY_INVALID" in err_str or "API key not valid" in err_str:
+                    raise
+                print(f"GeminiDirectLLM: model '{cand}' failed ({type(e).__name__}: {err_str[:160]})")
+        raise last_error
 
 
 class OllamaDirectLLM:
@@ -274,6 +297,7 @@ Provide a well-structured, clear response using Markdown syntax (headers, bullet
                 answer = response.content if hasattr(response, 'content') else str(response)
             except Exception as e:
                 err_str = str(e)
+                print(f"RAGService LLM invoke error ({type(e).__name__}): {err_str}")
                 if "API_KEY_INVALID" in err_str or "API key not valid" in err_str:
                     answer = (
                         f"**[Invalid API Key]**\n\n"

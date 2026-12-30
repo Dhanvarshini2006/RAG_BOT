@@ -4,7 +4,7 @@ from typing import Optional
 
 class SystemSettings(BaseModel):
     llm_provider: str = "gemini"
-    gemini_model: str = "gemini-2.0-flash"
+    gemini_model: str = "gemini-3.5-flash-lite"
     openai_model: str = "gpt-4o-mini"
     ollama_model: str = "llama3"
     ollama_base_url: str = "http://localhost:11434"
