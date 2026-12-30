@@ -6,13 +6,17 @@ from app.services.embedding_service import embedding_service
 from langchain_community.vectorstores import FAISS
 from langchain.schema import Document as LCDocument
 
-try:
-    from langchain_chroma import Chroma
-except ImportError:
+
+def _import_chroma():
     try:
-        from langchain_community.vectorstores import Chroma
+        from langchain_chroma import Chroma
+        return Chroma
     except ImportError:
-        Chroma = None
+        try:
+            from langchain_community.vectorstores import Chroma
+            return Chroma
+        except ImportError:
+            return None
 
 
 class VectorStoreService:
@@ -53,6 +57,7 @@ class VectorStoreService:
         return faiss_store
 
     def _get_chroma(self):
+        Chroma = _import_chroma()
         if Chroma is None:
             raise RuntimeError("Chroma vector store package is unavailable")
         chroma_dir = os.path.join(self.persist_directory, "chroma")
@@ -90,7 +95,7 @@ class VectorStoreService:
         if store_type not in ("chroma", "faiss"):
             raise ValueError("Invalid store type. Use 'chroma' or 'faiss'.")
 
-        if store_type == "chroma" and Chroma is None:
+        if store_type == "chroma" and _import_chroma() is None:
             raise RuntimeError("ChromaDB dependencies are not installed.")
 
         self._active_type = store_type

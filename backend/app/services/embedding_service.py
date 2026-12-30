@@ -6,11 +6,6 @@ from pathlib import Path
 from app.core.config import settings
 
 try:
-    from sentence_transformers import SentenceTransformer
-except ImportError:
-    SentenceTransformer = None
-
-try:
     from langchain_google_genai import GoogleGenerativeAIEmbeddings
 except ImportError:
     GoogleGenerativeAIEmbeddings = None
@@ -61,8 +56,7 @@ class SentenceTransformerEmbeddings(Embeddings):
     """Local dense embeddings backed by sentence-transformers (zero external API cost)."""
 
     def __init__(self, model_name: str):
-        if SentenceTransformer is None:
-            raise RuntimeError("sentence-transformers is not installed")
+        from sentence_transformers import SentenceTransformer
         self.model = SentenceTransformer(model_name)
 
     def embed_documents(self, texts: List[str]) -> List[List[float]]:
@@ -157,8 +151,6 @@ class EmbeddingService:
         return None
 
     def _try_huggingface_embeddings(self) -> Embeddings | None:
-        if SentenceTransformer is None:
-            return None
         model_name = settings.EMBEDDING_MODEL_NAME or "sentence-transformers/all-MiniLM-L6-v2"
         try:
             emb = SentenceTransformerEmbeddings(model_name)
